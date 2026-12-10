@@ -47,7 +47,6 @@
       padding: 0 24px 48px;
     }
 
-    /* Top Navigation Bar */
     .topbar {
       display: flex;
       flex-wrap: wrap;
@@ -161,7 +160,6 @@
     }
     .btn-ghost:hover { color: var(--text); border-color: #3f4859; }
 
-    /* Sub-nav Tabs */
     .nav-tabs {
       display: flex;
       gap: 24px;
@@ -190,7 +188,6 @@
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
 
-    /* Main Workspace Grid */
     .workspace-grid {
       display: grid;
       grid-template-columns: 1.05fr 0.95fr;
@@ -229,7 +226,6 @@
       font-family: var(--font-mono);
     }
 
-    /* Presets */
     .presets-bar {
       display: flex;
       flex-wrap: wrap;
@@ -266,7 +262,6 @@
       color: var(--text);
     }
 
-    /* Form Controls */
     .form-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -399,7 +394,6 @@
     .btn-primary:hover { background: #ffffff; }
     .btn-primary:disabled { opacity: 0.55; cursor: wait; }
 
-    /* Assessment Output */
     .score-summary {
       display: flex;
       align-items: center;
@@ -507,7 +501,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* SHAP Drivers */
     .shap-block { margin-top: 18px; }
     .shap-head {
       display: flex;
@@ -580,7 +573,6 @@
       color: var(--text-muted);
     }
 
-    /* Tables */
     .section-gap { margin-top: 20px; }
 
     .table-scroll {
@@ -611,7 +603,6 @@
     tbody tr:hover td { background: var(--surface-hover); }
     .mono { font-family: var(--font-mono); }
 
-    /* Batch Controls */
     .batch-toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -692,7 +683,6 @@
 </head>
 <body>
   <div class="container">
-    <!-- Header -->
     <header class="topbar">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-label="FinSentry logo">
@@ -724,16 +714,13 @@
       </div>
     </header>
 
-    <!-- Navigation Tabs -->
     <nav class="nav-tabs" aria-label="Workspace views">
       <button class="tab-btn active" data-tab="simulatorTab" type="button">Live Scorer</button>
       <button class="tab-btn" data-tab="batchTab" type="button">Batch CSV</button>
     </nav>
 
-    <!-- Tab 1: Live Scorer -->
     <section id="simulatorTab" class="tab-panel active">
       <div class="workspace-grid">
-        <!-- Input Telemetry -->
         <div class="panel">
           <div class="panel-head">
             <h2 class="panel-title">Transaction Inputs</h2>
@@ -839,7 +826,6 @@
           </form>
         </div>
 
-        <!-- Assessment & SHAP -->
         <div class="panel">
           <div class="panel-head">
             <h2 class="panel-title">Risk Assessment</h2>
@@ -900,7 +886,6 @@
         </div>
       </div>
 
-      <!-- Recent Evaluations -->
       <div class="panel section-gap">
         <div class="panel-head">
           <h2 class="panel-title">Recent Evaluations</h2>
@@ -928,7 +913,6 @@
       </div>
     </section>
 
-    <!-- Tab 2: Batch CSV -->
     <section id="batchTab" class="tab-panel">
       <div class="panel">
         <div class="panel-head">
@@ -1077,11 +1061,11 @@
     const el = (id) => document.getElementById(id);
     el("apiBaseInput").value = state.apiBase;
 
+    // Strip trailing slashes from the API base URL input.
     function getApiBase() {
       return el("apiBaseInput").value.trim().replace(/\/+$/, "");
     }
 
-    // Tabs
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
@@ -1091,6 +1075,7 @@
       });
     });
 
+    // Keep the slider and amount readouts in sync as the user drags or types.
     function syncFieldDisplays() {
       const amt = parseFloat(el("amount").value || 0);
       el("amountDisp").textContent = `$${amt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1106,6 +1091,7 @@
       el(id).addEventListener("input", syncFieldDisplays);
     });
 
+    // Collect all 13 form fields into the JSON payload expected by /predict.
     function readFormPayload() {
       return {
         amount: parseFloat(el("amount").value),
@@ -1124,6 +1110,7 @@
       };
     }
 
+    // Populate the simulator form from a preset or a saved log entry.
     function applyFormPayload(data) {
       el("amount").value = data.amount;
       el("tx_velocity_1h").value = data.tx_velocity_1h;
@@ -1153,6 +1140,7 @@
       });
     });
 
+    // Ping /health and /metrics to update the header connection dot and model stats.
     async function checkApiAndMetrics() {
       const base = getApiBase();
       localStorage.setItem("finsentry_api_base", base);
@@ -1190,6 +1178,7 @@
 
     el("apiConnectBtn").addEventListener("click", checkApiAndMetrics);
 
+    // Pick the accent color matching each risk tier.
     function tierColor(tier) {
       if (tier === "LOW") return "#10b981";
       if (tier === "MEDIUM") return "#eab308";
@@ -1197,6 +1186,7 @@
       return "#ef4444";
     }
 
+    // Update the gauge, decision badge, and SHAP driver bars from a /predict response.
     function renderPrediction(res) {
       const arcLen = 201.06;
       const pct = Math.max(0, Math.min(100, res.risk_score));
@@ -1251,6 +1241,7 @@
       });
     }
 
+    // Prepend a scored transaction to the in-memory recent log (capped at 20 rows).
     function appendRecentLog(payload, res) {
       const topDriver = res.top_risk_factors?.[0];
       state.recentLogs.unshift({
@@ -1263,6 +1254,7 @@
       renderRecentLog();
     }
 
+    // Render the clickable recent evaluations table.
     function renderRecentLog() {
       const tbody = el("recentLogBody");
       if (!state.recentLogs.length) {
@@ -1296,6 +1288,7 @@
       renderRecentLog();
     });
 
+    // Submit the current form values to POST /predict and render the response.
     async function scoreCurrentTransaction() {
       const errBox = el("simError");
       errBox.style.display = "none";
@@ -1330,6 +1323,7 @@
       scoreCurrentTransaction();
     });
 
+    // Turn the built-in 10-row sample batch into a downloadable CSV string.
     function buildSampleCsvText() {
       const headers = Object.keys(SAMPLE_BATCH[0]);
       const rows = SAMPLE_BATCH.map((row) => headers.map((h) => row[h]).join(","));
@@ -1346,6 +1340,7 @@
       URL.revokeObjectURL(url);
     });
 
+    // Update batch KPI totals and store rows for client-side sorting.
     function renderBatchResults(inputs, batchRes) {
       el("batchTotal").textContent = batchRes.total;
       el("batchFlagged").textContent = `${batchRes.flagged_count} (${((batchRes.flagged_count / batchRes.total) * 100).toFixed(0)}%)`;
@@ -1365,6 +1360,7 @@
       renderBatchTable();
     }
 
+    // Sort and redraw the batch results table based on the active column.
     function renderBatchTable() {
       const tbody = el("batchTableBody");
       if (!state.batchRows.length) return;
@@ -1425,6 +1421,7 @@
       }
     });
 
+    // Parse uploaded CSV rows locally so merchant and amount show up alongside scores.
     function parseSimpleCsvPreview(text) {
       const lines = text.trim().split(/\r?\n/);
       if (lines.length < 2) return [];

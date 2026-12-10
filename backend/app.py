@@ -1,5 +1,3 @@
-"""FastAPI inference service for FinSentry Real-Time Financial Fraud & Risk Scorer."""
-
 from __future__ import annotations
 
 import io
@@ -32,13 +30,12 @@ from backend.schemas import (
 MAX_BATCH_SIZE = 500
 
 
+# Pre-load and warm up the model and SHAP explainer before serving requests.
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Pre-load and warm up XGBoost + SHAP TreeExplainer on server startup."""
     try:
         warmup_model()
     except FileNotFoundError:
-        # Allow /health to report model_loaded=False if artifacts aren't trained yet
         pass
     yield
 
@@ -59,6 +56,7 @@ app.add_middleware(
 )
 
 
+# Fetch cached model artifacts or fail fast with 503 if training hasn't been run yet.
 def _ensure_loaded():
     try:
         return load_artifacts()
@@ -66,9 +64,9 @@ def _ensure_loaded():
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+# Basic service info and endpoint directory.
 @app.get("/", tags=["Service"])
 def root() -> dict:
-    """Service overview and discovery links."""
     return {
         "service": "FinSentry: Real-Time Financial Fraud & Risk Scorer",
         "version": "1.0.0",
@@ -83,9 +81,9 @@ def root() -> dict:
     }
 
 
+# Report whether the model artifacts are loaded and ready.
 @app.get("/health", response_model=HealthResponse, tags=["Service"])
 def health() -> HealthResponse:
-    """Operational readiness check."""
     try:
         arts = load_artifacts()
         return HealthResponse(
@@ -98,21 +96,22 @@ def health() -> HealthResponse:
         return HealthResponse(status="degraded", model_loaded=False)
 
 
+# Expose saved validation/test evaluation metrics and tuned threshold.
 @app.get("/metrics", tags=["Model"])
 def metrics() -> dict:
-    """Return model metadata, optimal threshold, and held-out test evaluation metrics."""
     _ensure_loaded()
     return get_model_metadata()
 
 
+# Score one transaction and return risk tier, action, and top 5 SHAP drivers.
 @app.post("/predict", response_model=PredictionResponse, tags=["Inference"])
 def predict_single(transaction: TransactionInput) -> PredictionResponse:
-    """Score a single transaction and return SHAP-based top risk factors."""
     arts = _ensure_loaded()
     result = predict_transaction(transaction.model_dump(), artifacts=arts)
     return PredictionResponse(**result)
 
 
+# Run batch inference on validated transaction dicts and compute aggregate stats.
 def _score_records(records: list[dict]) -> BatchPredictionResponse:
     arts = _ensure_loaded()
     t0 = time.perf_counter()
@@ -130,11 +129,11 @@ def _score_records(records: list[dict]) -> BatchPredictionResponse:
     )
 
 
+# Score a JSON list (or wrapped payload) of up to 500 transactions.
 @app.post("/predict/batch", response_model=BatchPredictionResponse, tags=["Inference"])
 def predict_batch_json(
     payload: Union[list[TransactionInput], BatchPredictionRequest],
 ) -> BatchPredictionResponse:
-    """Score a JSON array (or wrapped object) of up to 500 transactions."""
     items = payload if isinstance(payload, list) else payload.transactions
     if not items:
         raise HTTPException(status_code=422, detail="Transaction batch cannot be empty.")
@@ -147,9 +146,9 @@ def predict_batch_json(
     return _score_records(records)
 
 
+# Parse an uploaded CSV (up to 500 rows), validate each row, and return batch scores.
 @app.post("/predict/batch-csv", response_model=BatchPredictionResponse, tags=["Inference"])
 async def predict_batch_csv(file: UploadFile = File(...)) -> BatchPredictionResponse:
-    """Upload a CSV of up to 500 transactions and return aggregate + per-row scores."""
     raw_bytes = await file.read()
     if not raw_bytes:
         raise HTTPException(status_code=422, detail="Uploaded CSV file is empty.")

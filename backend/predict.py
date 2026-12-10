@@ -1,5 +1,3 @@
-"""Cached model, preprocessor, and SHAP TreeExplainer inference engine."""
-
 from __future__ import annotations
 
 import json
@@ -30,15 +28,15 @@ class ModelArtifacts:
     explainer: shap.TreeExplainer
     metadata: dict[str, Any]
     transformed_features: list[str]
-    raw_projection_matrix: np.ndarray  # shape: (n_transformed, n_raw)
+    raw_projection_matrix: np.ndarray
 
 
 _ARTIFACTS: ModelArtifacts | None = None
 _LOCK = threading.Lock()
 
 
+# Precompute the projection matrix that collapses engineered/one-hot SHAP columns back to the 13 raw inputs.
 def _build_raw_projection_matrix(transformed_features: list[str]) -> np.ndarray:
-    """Precompute linear projection from transformed columns back to raw features."""
     raw_idx = {name: idx for idx, name in enumerate(RAW_FEATURE_COLUMNS)}
     matrix = np.zeros((len(transformed_features), len(RAW_FEATURE_COLUMNS)), dtype=np.float64)
     for col_idx, trans_name in enumerate(transformed_features):
@@ -48,8 +46,8 @@ def _build_raw_projection_matrix(transformed_features: list[str]) -> np.ndarray:
     return matrix
 
 
+# Initialize SHAP TreeExplainer, falling back to the raw XGBoost booster if the sklearn wrapper hits version quirks.
 def _create_tree_explainer(model: Any) -> shap.TreeExplainer:
-    """Initialize TreeExplainer with compatibility fallback for XGBoost JSON base_score."""
     try:
         return shap.TreeExplainer(model)
     except Exception:
@@ -57,8 +55,8 @@ def _create_tree_explainer(model: Any) -> shap.TreeExplainer:
         return shap.TreeExplainer(booster)
 
 
+# Load and cache the preprocessor, model, metadata, and SHAP explainer once per process.
 def load_artifacts(models_dir: Path = MODELS_DIR, force_reload: bool = False) -> ModelArtifacts:
-    """Load and cache preprocessor, XGBoost model, metadata, and SHAP TreeExplainer."""
     global _ARTIFACTS
     if _ARTIFACTS is not None and not force_reload:
         return _ARTIFACTS
@@ -96,8 +94,8 @@ def load_artifacts(models_dir: Path = MODELS_DIR, force_reload: bool = False) ->
         return _ARTIFACTS
 
 
+# Run a quick dummy prediction at startup so the first real request doesn't hit cold-start latency.
 def warmup_model() -> ModelArtifacts:
-    """Pre-load artifacts and run a dummy SHAP pass so first live request is < 25ms."""
     artifacts = load_artifacts()
     dummy = {
         "amount": 45.0,
@@ -118,11 +116,12 @@ def warmup_model() -> ModelArtifacts:
     return artifacts
 
 
+# Return the cached training and test metrics metadata.
 def get_model_metadata() -> dict[str, Any]:
-    """Return loaded model metadata dictionary."""
     return load_artifacts().metadata
 
 
+# Map fraud probability to a SOC risk tier.
 def _determine_risk_tier(prob: float) -> str:
     if prob < 0.25:
         return "LOW"
@@ -133,6 +132,7 @@ def _determine_risk_tier(prob: float) -> str:
     return "CRITICAL"
 
 
+# Pick whether to approve, step up with 2FA, or block based on probability and threshold flag.
 def _determine_recommended_action(prob: float, is_fraud: bool) -> str:
     if prob >= 0.80 or (is_fraud and prob >= 0.55):
         return "BLOCK"
@@ -141,6 +141,7 @@ def _determine_recommended_action(prob: float, is_fraud: bool) -> str:
     return "APPROVE"
 
 
+# Format raw feature values consistently for API responses.
 def _format_value(feature: str, raw_val: Any) -> Any:
     if feature in {"card_present", "ip_country_mismatch", "is_new_device"}:
         return bool(int(raw_val)) if isinstance(raw_val, (int, np.integer, float)) else bool(raw_val)
@@ -151,6 +152,7 @@ def _format_value(feature: str, raw_val: Any) -> Any:
     return round(float(raw_val), 3) if feature == "device_trust_score" else round(float(raw_val), 2)
 
 
+# Turn a feature's value and SHAP impact into a short, readable explanation.
 def _human_explanation(feature: str, value: Any, shap_impact: float) -> str:
     increases = shap_impact >= 0.0
     magnitude = "significantly " if abs(shap_impact) >= 0.8 else ""
@@ -239,6 +241,7 @@ def _human_explanation(feature: str, value: Any, shap_impact: float) -> str:
     return f"{label} {'increases' if increases else 'decreases'} fraud risk"
 
 
+# Pick the top K raw features by absolute SHAP magnitude for a single transaction.
 def _build_top_risk_factors(
     raw_record: Mapping[str, Any],
     raw_shap_row: np.ndarray,
@@ -263,6 +266,7 @@ def _build_top_risk_factors(
     return factors
 
 
+# Normalize SHAP output shapes across library versions into a 2D (n_samples, n_features) array.
 def _extract_shap_matrix(explainer: shap.TreeExplainer, X_transformed: np.ndarray) -> np.ndarray:
     shap_values = explainer.shap_values(X_transformed)
     if isinstance(shap_values, list):
@@ -276,11 +280,11 @@ def _extract_shap_matrix(explainer: shap.TreeExplainer, X_transformed: np.ndarra
     return shap_arr
 
 
+# Score a batch of transactions and attach projected top-5 SHAP explanations to each result.
 def predict_batch(
     transactions: Sequence[Mapping[str, Any]],
     artifacts: ModelArtifacts | None = None,
 ) -> list[dict[str, Any]]:
-    """Score a batch of transactions with aggregated SHAP explanations."""
     if not transactions:
         return []
 
@@ -316,9 +320,9 @@ def predict_batch(
     return results
 
 
+# Convenience wrapper to score a single transaction dict.
 def predict_transaction(
     transaction: Mapping[str, Any],
     artifacts: ModelArtifacts | None = None,
 ) -> dict[str, Any]:
-    """Score a single transaction and return probability, tier, action, and top 5 SHAP factors."""
     return predict_batch([transaction], artifacts=artifacts)[0]

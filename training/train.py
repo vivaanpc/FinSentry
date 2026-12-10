@@ -1,5 +1,3 @@
-"""Stratified XGBoost training pipeline with imbalance handling and PR threshold tuning."""
-
 from __future__ import annotations
 
 import json
@@ -36,10 +34,9 @@ MODEL_VERSION = "1.0.0"
 RANDOM_STATE = 42
 
 
+# Sweep the validation PR curve to pick the probability cutoff that gives the best F1 score.
 def find_optimal_f1_threshold(y_true: np.ndarray, y_probs: np.ndarray) -> tuple[float, float]:
-    """Find probability threshold on validation set that maximizes F1 score."""
     precisions, recalls, thresholds = precision_recall_curve(y_true, y_probs)
-    # precision_recall_curve returns len(thresholds) + 1 precision/recall elements
     prec = precisions[:-1]
     rec = recalls[:-1]
     denom = prec + rec
@@ -55,11 +52,11 @@ def find_optimal_f1_threshold(y_true: np.ndarray, y_probs: np.ndarray) -> tuple[
     return float(thresholds[best_idx]), float(f1_scores[best_idx])
 
 
+# Read the generated transactions CSV and split it stratified 70/15/15 into train, val, and test.
 def load_and_split_data(
     data_path: Path = DATA_PATH,
     seed: int = RANDOM_STATE,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, np.ndarray, np.ndarray, np.ndarray]:
-    """Load transactions CSV and return deterministic stratified 70/15/15 splits."""
     if not data_path.exists():
         raise FileNotFoundError(
             f"Dataset not found at {data_path}. Run `python training/generate_data.py` first."
@@ -69,7 +66,6 @@ def load_and_split_data(
     X_raw = df[RAW_FEATURE_COLUMNS].copy()
     y = df["is_fraud"].astype(int).to_numpy()
 
-    # 70% train, 30% temp
     X_train, X_temp, y_train, y_temp = train_test_split(
         X_raw,
         y,
@@ -78,7 +74,6 @@ def load_and_split_data(
         random_state=seed,
     )
 
-    # Split 30% temp equally into 15% val and 15% test
     X_val, X_test, y_val, y_test = train_test_split(
         X_temp,
         y_temp,
@@ -90,19 +85,17 @@ def load_and_split_data(
     return X_train, X_val, X_test, y_train, y_val, y_test
 
 
+# Fit preprocessing on train only, train XGBoost with early stopping, tune threshold on val, and save artifacts.
 def train_model() -> dict:
-    """Train XGBoost fraud detector, tune threshold on validation, and save artifacts."""
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
 
     X_train_raw, X_val_raw, X_test_raw, y_train, y_val, y_test = load_and_split_data()
 
-    # Deterministic feature engineering
     X_train_eng = engineer_features(X_train_raw)
     X_val_eng = engineer_features(X_val_raw)
     X_test_eng = engineer_features(X_test_raw)
 
-    # Fit preprocessor ONLY on train split (zero data leakage)
     preprocessor = build_preprocessor()
     X_train = preprocessor.fit_transform(X_train_eng)
     X_val = preprocessor.transform(X_val_eng)
@@ -148,7 +141,6 @@ def train_model() -> dict:
     best_iteration = int(getattr(model, "best_iteration", model.n_estimators - 1))
     print(f"Best boosting iteration: {best_iteration}")
 
-    # Validation threshold tuning
     val_probs = model.predict_proba(X_val)[:, 1]
     optimal_threshold, val_best_f1 = find_optimal_f1_threshold(y_val, val_probs)
     val_roc_auc = float(roc_auc_score(y_val, val_probs))
@@ -158,7 +150,6 @@ def train_model() -> dict:
         f"Optimal Threshold: {optimal_threshold:.4f} (Val F1={val_best_f1:.4f})"
     )
 
-    # Held-out test evaluation
     test_probs = model.predict_proba(X_test)[:, 1]
     test_preds = (test_probs >= optimal_threshold).astype(int)
 
@@ -178,7 +169,6 @@ def train_model() -> dict:
     print(f"Recall:    {test_recall:.4f}")
     print(f"Confusion Matrix: TN={tn}, FP={fp}, FN={fn}, TP={tp}")
 
-    # Save artifacts
     preprocessor_path = MODELS_DIR / "preprocessor.joblib"
     model_path = MODELS_DIR / "fraud_model.joblib"
     metadata_path = MODELS_DIR / "model_metadata.json"

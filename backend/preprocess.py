@@ -1,8 +1,3 @@
-"""Shared deterministic feature engineering and preprocessing for FinSentry.
-
-Used identically during training and online inference to eliminate train/serve skew.
-"""
-
 from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
@@ -82,8 +77,7 @@ FEATURE_DISPLAY_NAMES: dict[str, str] = {
     "failed_pin_attempts_24h": "Failed PIN Attempts (24h)",
 }
 
-# Maps each engineered/transformed feature back to its source raw input feature(s)
-# with weights summing to 1.0 so SHAP additivity is strictly preserved.
+# Weights per engineered feature back to the raw inputs so projected SHAP values still sum up cleanly.
 ENGINEERED_TO_RAW_WEIGHTS: dict[str, dict[str, float]] = {
     "amount": {"amount": 1.0},
     "amount_log": {"amount": 1.0},
@@ -106,8 +100,8 @@ ENGINEERED_TO_RAW_WEIGHTS: dict[str, dict[str, float]] = {
 }
 
 
+# Turn mixed bool/int/string flags from JSON or CSVs into clean 0/1 ints.
 def _to_binary_series(series: pd.Series) -> pd.Series:
-    """Coerce bool / numeric / string flag values into deterministic 0/1 integers."""
     if pd.api.types.is_bool_dtype(series):
         return series.astype(int)
     if pd.api.types.is_numeric_dtype(series):
@@ -121,8 +115,8 @@ def _to_binary_series(series: pd.Series) -> pd.Series:
     return mapped.fillna(0).astype(int)
 
 
+# Validate required columns and cast incoming records into a typed DataFrame.
 def records_to_dataframe(records: Sequence[Mapping[str, Any]] | pd.DataFrame) -> pd.DataFrame:
-    """Normalize input record(s) or DataFrame into a typed DataFrame of raw features."""
     if isinstance(records, pd.DataFrame):
         df = records.copy()
     else:
@@ -149,8 +143,8 @@ def records_to_dataframe(records: Sequence[Mapping[str, Any]] | pd.DataFrame) ->
     return df
 
 
+# Derive the extra domain features used identically during training and live scoring.
 def engineer_features(records: Sequence[Mapping[str, Any]] | pd.DataFrame) -> pd.DataFrame:
-    """Compute deterministic domain features from raw transaction inputs."""
     df = records_to_dataframe(records)
 
     amount_clipped = np.clip(df["amount"].to_numpy(dtype=float), 0.0, None)
@@ -171,8 +165,8 @@ def engineer_features(records: Sequence[Mapping[str, Any]] | pd.DataFrame) -> pd
     return df[ordered_cols]
 
 
+# Build an unfitted ColumnTransformer with fixed merchant categories.
 def build_preprocessor() -> ColumnTransformer:
-    """Create the unfitted sklearn ColumnTransformer for FinSentry."""
     return ColumnTransformer(
         transformers=[
             ("num", "passthrough", ENGINEERED_NUMERIC_FEATURES),
@@ -192,8 +186,8 @@ def build_preprocessor() -> ColumnTransformer:
     )
 
 
+# Look up which raw feature(s) a transformed column corresponds to for SHAP grouping.
 def map_transformed_feature_to_raw(transformed_name: str) -> dict[str, float]:
-    """Map an output column name from the preprocessor back to raw feature weight(s)."""
     if transformed_name in ENGINEERED_TO_RAW_WEIGHTS:
         return ENGINEERED_TO_RAW_WEIGHTS[transformed_name]
     if transformed_name.startswith("merchant_category_"):

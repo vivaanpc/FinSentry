@@ -1,5 +1,3 @@
-"""Pytest suite for FinSentry preprocessing, SHAP inference, and FastAPI endpoints."""
-
 from __future__ import annotations
 
 import io
@@ -11,7 +9,6 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import numpy as np
-import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import app
@@ -57,8 +54,8 @@ FRAUD_TX = {
 }
 
 
+# Check feature engineering shapes and confirm zeros and unknown merchant categories don't crash preprocessing.
 def test_preprocessing_shape_and_edge_cases():
-    """Verify deterministic feature engineering and ColumnTransformer handling of zeros/unseen categories."""
     zero_tx = {
         "amount": 0.0,
         "tx_velocity_1h": 0,
@@ -89,12 +86,11 @@ def test_preprocessing_shape_and_edge_cases():
     expected_cols = len(ENGINEERED_NUMERIC_FEATURES) + len(MERCHANT_CATEGORIES)
     assert transformed.shape == (2, expected_cols)
     assert np.all(np.isfinite(transformed))
-    # Unseen category row should produce an all-zero one-hot tail
     assert np.allclose(transformed[1, len(ENGINEERED_NUMERIC_FEATURES) :], 0.0)
 
 
+# Check prediction schema, SHAP sorting/projection back to raw inputs, and legit vs fraud ordering.
 def test_predict_transaction_schema_shap_and_sanity():
-    """Verify predict_transaction output structure, SHAP aggregation, and fraud vs legit ordering."""
     arts = load_artifacts()
     legit_res = predict_transaction(LEGIT_TX, artifacts=arts)
     fraud_res = predict_transaction(FRAUD_TX, artifacts=arts)
@@ -122,8 +118,8 @@ def test_predict_transaction_schema_shap_and_sanity():
     assert legit_res["recommended_action"] == "APPROVE"
 
 
+# Smoke test all FastAPI endpoints end-to-end, including validation errors and CSV batch uploads.
 def test_api_endpoints_end_to_end():
-    """Verify FastAPI /health, /metrics, /predict (valid + 422), /predict/batch, and CSV upload."""
     with TestClient(app) as client:
         root_resp = client.get("/")
         assert root_resp.status_code == 200
@@ -141,7 +137,6 @@ def test_api_endpoints_end_to_end():
         assert "test_metrics" in metrics_data
         assert metrics_data["test_metrics"]["roc_auc"] > 0.85
 
-        # Valid single prediction
         pred_resp = client.post("/predict", json=FRAUD_TX)
         assert pred_resp.status_code == 200
         pred_data = pred_resp.json()
@@ -149,12 +144,10 @@ def test_api_endpoints_end_to_end():
         assert pred_data["risk_tier"] in {"HIGH", "CRITICAL"}
         assert len(pred_data["top_risk_factors"]) == 5
 
-        # Invalid payload -> 422 validation error
         invalid_tx = dict(LEGIT_TX, amount=-25.0, hour_of_day=29, merchant_category="invalid_cat")
         bad_resp = client.post("/predict", json=invalid_tx)
         assert bad_resp.status_code == 422
 
-        # Batch JSON array
         batch_resp = client.post("/predict/batch", json=[LEGIT_TX, FRAUD_TX])
         assert batch_resp.status_code == 200
         batch_data = batch_resp.json()
@@ -162,11 +155,9 @@ def test_api_endpoints_end_to_end():
         assert batch_data["flagged_count"] == 1
         assert len(batch_data["predictions"]) == 2
 
-        # Empty batch -> 422
         empty_batch = client.post("/predict/batch", json=[])
         assert empty_batch.status_code == 422
 
-        # Batch CSV upload
         headers = ",".join(RAW_FEATURE_COLUMNS)
         row1 = ",".join(str(LEGIT_TX[c]) for c in RAW_FEATURE_COLUMNS)
         row2 = ",".join(str(FRAUD_TX[c]) for c in RAW_FEATURE_COLUMNS)

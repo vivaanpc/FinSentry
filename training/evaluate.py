@@ -1,5 +1,3 @@
-"""Evaluate saved FinSentry artifacts on the held-out test split and save diagnostic plots."""
-
 from __future__ import annotations
 
 import json
@@ -32,8 +30,8 @@ from backend.preprocess import engineer_features
 from training.train import ARTIFACTS_DIR, MODELS_DIR, load_and_split_data
 
 
+# Score the held-out test split with saved artifacts and write PR/ROC and feature importance plots.
 def evaluate_model() -> dict:
-    """Load saved artifacts, score held-out test set, print metrics, and generate plots."""
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
 
     preprocessor = joblib.load(MODELS_DIR / "preprocessor.joblib")
@@ -67,7 +65,6 @@ def evaluate_model() -> dict:
     print("\nClassification Report:")
     print(classification_report(y_test, test_preds, target_names=["Legitimate", "Fraud"], digits=4))
 
-    # Dark-mode styling for plots
     plt.rcParams.update(
         {
             "figure.facecolor": "#0b1120",
@@ -81,8 +78,7 @@ def evaluate_model() -> dict:
         }
     )
 
-    # 1. Precision-Recall & ROC Curve figure saved to pr_curve.png
-    precisions, recalls, pr_thresholds = precision_recall_curve(y_test, test_probs)
+    precisions, recalls, _ = precision_recall_curve(y_test, test_probs)
     fpr, tpr, _ = roc_curve(y_test, test_probs)
 
     fig, axes = plt.subplots(1, 2, figsize=(12, 5), dpi=150)
@@ -114,7 +110,6 @@ def evaluate_model() -> dict:
     fig.savefig(pr_plot_path, bbox_inches="tight")
     plt.close(fig)
 
-    # 2. Top Feature Importances figure saved to feature_importance.png
     feature_names = np.array(preprocessor.get_feature_names_out())
     importances = model.feature_importances_
     top_k = min(15, len(feature_names))
