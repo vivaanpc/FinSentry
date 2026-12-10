@@ -1,0 +1,104 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{hyperref}
+
+\begin{document}
+
+\title{FinSentry: Imbalance-Aware XGBoost with Sub-25\,ms SHAP Explainability for Real-Time Financial Fraud Scoring}
+
+\author{\IEEEauthorblockN{Vivaan}
+\IEEEauthorblockA{\textit{B.Sc. (Honours) Data Science and Artificial Intelligence} \\
+\textit{Indian Institute of Technology Guwahati (Online)}\\
+Student ID: 23035010208 \quad Course: DA 379\\
+v.chheda@op.iitg.ac.in}
+}
+
+\maketitle
+
+\begin{abstract}
+Real-time payment fraud detection requires scoring heavily imbalanced transaction streams under sub-25\,ms latency while providing auditable explanations for regulatory compliance and analyst triage. We present \textbf{FinSentry}, an end-to-end fraud scoring platform pairing an imbalance-weighted XGBoost classifier with exact \texttt{TreeExplainer} Shapley attribution and a FastAPI microservice. Trained on 50,000 deterministic fintech transactions (2.50\% fraud rate) across 13 interpretable telemetry features rather than opaque PCA vectors, FinSentry eliminates train/serve skew via shared preprocessing fitted strictly on the training split. Using \texttt{scale\_pos\_weight} ($38.95$) and validation Precision--Recall threshold tuning ($t^* = 0.7798$), it achieves a held-out test \textbf{ROC-AUC of 0.9906}, \textbf{PR-AUC of 0.8981}, and \textbf{F1 of 0.8048} (73.25\% precision, 89.30\% recall). A $26 \times 13$ linear projection aggregates SHAP log-odds back to raw inputs in 9.4--16.8\,ms per transaction, driving tiered decisions (\texttt{APPROVE}, \texttt{STEP\_UP\_2FA}, \texttt{BLOCK}) in a dark-mode SOC dashboard.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Financial Fraud Detection, XGBoost, Class Imbalance, SHAP TreeExplainer, FastAPI, Threshold Tuning.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Card-not-present (CNP) account takeovers, automated card-testing bursts, and credential probing challenge modern payment gateways. Static rule engines fail on multi-way non-linear interactions and falsely decline affluent cardholders, while ML models built on anonymized PCA features ($V_1\text{--}V_{28}$) lack the transparency needed for GDPR Article~22, PSD2 Strong Customer Authentication, and Security Operations Center (SOC) review. FinSentry addresses these gaps via: (1) 13 interpretable transaction features, (2) a shared preprocessing module preventing train/serve skew, (3) cost-sensitive XGBoost with PR-tuned thresholding, and (4) sub-25\,ms exact SHAP attribution projected back to raw inputs.
+
+\section{Data Model and Zero-Leakage Preprocessing}
+To model non-linear interactions transparently, \texttt{training/generate\_data.py} generates 50,000 deterministic transactions (\texttt{seed=42}) with 1,251 frauds (\textbf{2.50\% rate}). Spend follows a category-scaled log-normal distribution (\$1--\$15,000), account age follows a Gamma distribution, device trust follows a two-component Beta mixture, and hours follow a 24-hour diurnal curve. Conditional correlations tie \texttt{card\_present}, \texttt{is\_new\_device}, \texttt{ip\_country\_mismatch}, distance from home, and inter-transaction gaps. The fraud logit combines five attack motifs (cross-border CNP takeover, \texttt{crypto\_exchange}/\texttt{electronics} velocity bursts, late-night untrusted devices, \texttt{failed\_pin\_attempts\_24h}, and new-account bust-outs) with protective terms for tenured, trusted-device cardholders, plus behavioral variance ($\sigma=0.60$) and a 0.04\% unobservable compromise baseline.
+
+Stratified splitting yields 35,000 train (876 fraud), 7,500 validation (188 fraud), and 7,500 test (187 fraud) samples. Shared \texttt{backend/preprocess.py} computes six deterministic features---\texttt{amount\_log} $=\ln(1+\max(\text{amount},0))$, \texttt{velocity\_ratio} $=\text{vel}_{1\text{h}}/(\text{vel}_{24\text{h}}+1)$, \texttt{distance\_log}, \texttt{rapid\_repeat\_tx} ($\text{gap}<5$\,min), \texttt{is\_night\_tx} ($\text{hr}<6 \lor \ge 23$), and \texttt{high\_risk\_merchant}---followed by a \texttt{ColumnTransformer} with \texttt{OneHotEncoder(handle\_unknown="ignore")} across 8 merchant categories (26 dense \texttt{float64} features), fitted strictly on train.
+
+\section{Model, Threshold Tuning, and SHAP Projection}
+\subsection{Imbalance-Weighted XGBoost and PR Tuning}
+FinSentry trains \texttt{XGBClassifier} (\texttt{tree\_method="hist"}) minimizing the class-weighted regularized objective at step $t$:
+\begin{equation}
+\mathcal{L}^{(t)} = \sum_{i=1}^{n} w^{y_i}\, l\!\left(y_i, \hat{y}_i^{(t-1)} + f_t(x_i)\right) + \Omega(f_t)
+\end{equation}
+where $w = \text{scale\_pos\_weight} = N_{\text{neg}}/N_{\text{pos}} = 38.9543$ and $\Omega(f_t)$ applies $L_1/L_2$ leaf regularization ($\alpha=0.5, \lambda=2.0$). Hyperparameters (\texttt{max\_depth=5}, $\eta=0.04$, \texttt{subsample=colsample\_bytree=0.85}, \texttt{min\_child\_weight=5}) stop early on validation \texttt{aucpr} (patience 40) at iteration \texttt{402}. Because \texttt{scale\_pos\_weight} shifts log-odds by $\ln(w)\approx 3.66$, we sweep the validation Precision--Recall curve over $[0.05, 0.95]$ to maximize $F_1$:
+\begin{equation}
+t^* = \arg\max_{t \in [0.05, 0.95]} \frac{2 P_{\text{val}}(t) R_{\text{val}}(t)}{P_{\text{val}}(t) + R_{\text{val}}(t)} = 0.7798
+\end{equation}
+
+\subsection{Additive SHAP Projection and System Stack}
+Cached \texttt{shap.TreeExplainer} computes exact log-odds attributions $\phi^{\text{trans}} \in \mathbb{R}^{26}$ in $\mathcal{O}(T L D^2)$ time \cite{b2}. Precomputed matrix $P \in \mathbb{R}^{26 \times 13}$ (row sums $=1.0$) maps engineered/one-hot columns back to the 13 raw inputs ($\phi^{\text{raw}} = \phi^{\text{trans}} P$), preserving exact Shapley additivity ($\sum_j \phi^{\text{raw}}_j = f(\tilde{x})-\mathbb{E}[f(\tilde{X})]$). \texttt{velocity\_ratio} splits $0.5/0.5$ across 1\,h and 24\,h velocities, while one-hot dummies and \texttt{high\_risk\_merchant} sum into \texttt{merchant\_category}. Probability $p$ drives four tiers (\texttt{LOW} $<0.25$, \texttt{MEDIUM} $0.25\text{--}0.55$, \texttt{HIGH} $0.55\text{--}0.80$, \texttt{CRITICAL} $\ge 0.80$) and three actions (\texttt{APPROVE}, \texttt{STEP\_UP\_2FA}, \texttt{BLOCK}). Table~\ref{tab:stack} details the stack, pre-warmed via FastAPI \texttt{lifespan} on port 7860.
+
+\begin{table}[htbp]
+\caption{FinSentry Architecture Stack}
+\begin{center}
+\begin{tabularx}{\columnwidth}{@{}l X@{}}
+\toprule
+\textbf{Tier} & \textbf{Technology / Role} \\
+\midrule
+Training & XGBoost (\texttt{hist}), Scikit-learn --- stratified split, PR tuning \\
+Inference & Joblib, SHAP \texttt{TreeExplainer}, NumPy --- warmup, projection \\
+API & FastAPI, Uvicorn, Pydantic v2 --- \texttt{/predict}, \texttt{/predict/batch(-csv)} \\
+Frontend & HTML5, CSS3, Vanilla JS --- SVG gauge, SHAP bars, CSV tester \\
+Deploy & Docker (\texttt{python:3.11-slim}, \texttt{libgomp1}), Render, Vercel \\
+\bottomrule
+\end{tabularx}
+\label{tab:stack}
+\end{center}
+\end{table}
+
+\section{Results and Evaluation}
+Evaluated once on the 7,500-sample test split at $t^*=0.7798$ (Table~\ref{tab:metrics}, Fig.~\ref{fig:pr}), FinSentry attains \textbf{0.8981 PR-AUC} (a $36\times$ lift over the 2.49\% prevalence baseline) and catches 89.30\% of frauds with a 0.83\% false-positive rate (61/7,313). Live HTTP and Pytest benchmarks measure \textbf{9.4--16.8\,ms} per single transaction including SHAP, with 100\% passing tests across preprocessing edge cases, SHAP sorting, and FastAPI routes. Scenario checks verify \textit{Grocery} ($p=0.0003 \to$ \texttt{APPROVE}), \textit{Crypto Burst} ($p=1.0000 \to$ \texttt{BLOCK}), \textit{Travel/New Device} ($p=0.6383 \to$ \texttt{STEP\_UP\_2FA}), and \textit{Trusted Luxury} (\$3,450, $p=0.0040 \to$ \texttt{APPROVE}).
+
+\begin{table}[htbp]
+\caption{Held-Out Test Metrics ($N = 7,500$, 187 Frauds, $t^* = 0.7798$)}
+\begin{center}
+\begin{tabular}{@{}lc | lc@{}}
+\toprule
+\textbf{Metric} & \textbf{Value} & \textbf{Metric} & \textbf{Value} \\
+\midrule
+ROC-AUC & 0.9906 & Precision & 0.7325 \\
+PR-AUC (AP) & 0.8981 & Recall & 0.8930 \\
+F1-Score & 0.8048 & TN/FP/FN/TP & 7252 / 61 / 20 / 167 \\
+\bottomrule
+\end{tabular}
+\label{tab:metrics}
+\end{center}
+\end{table}
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=0.95\columnwidth]{training/artifacts/pr_curve.png}}
+\caption{Held-out test Precision--Recall curve (AP = 0.8981) with tuned threshold ($t^* = 0.78$) and ROC curve (AUC = 0.9906).}
+\label{fig:pr}
+\end{figure}
+
+\section{Limitations, Future Work, and Conclusion}
+Key limitations include synthetic training data (production deployment requires chargeback-labeled warehouse logs with temporal splits), stateless velocity inputs (solvable via a Redis/Feast feature store), and keeping SHAP/threshold metadata gated behind internal SOC auth. Overall, FinSentry delivers an imbalance-aware, sub-25\,ms, and regulator-ready fraud scoring service from training pipeline to containerized deployment.
+
+\begin{thebibliography}{00}
+\bibitem{b1} Chen, T., and Guestrin, C. ``XGBoost: A scalable tree boosting system.'' \textit{ACM SIGKDD}, pp. 785--794, 2016.
+\bibitem{b2} Lundberg, S. M., et al. ``From local explanations to global understanding with explainable AI for trees.'' \textit{Nature Machine Intelligence}, vol. 2, pp. 56--67, 2020.
+\bibitem{b3} Saito, T., and Rehmsmeier, M. ``The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets.'' \textit{PLOS ONE}, vol. 10, no. 3, 2015.
+\bibitem{b4} Pedregosa, F., et al. ``Scikit-learn: Machine learning in Python.'' \textit{JMLR}, vol. 12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinSentry — Fraud &amp; Risk Scoring</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="alternate icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Crect x='1' y='1' width='30' height='30' rx='7' fill='%230d1117' stroke='%232a313c' stroke-width='1.5'/%3E%3Cpath d='M16 5.2L24.5 9V17.2C24.5 22 20.8 25.4 16 26.9C11.2 25.4 7.5 22 7.5 17.2V9L16 5.2Z' stroke='%23e5e7eb' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M12.5 20.8V11.6H20' stroke='%23f9fafb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12.5 16.2H17.4' stroke='%239ca3af' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='20' cy='16.2' r='1.65' fill='%2310b981'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #090b0f;
+      --surface: #11141a;
+      --surface-subtle: #0c0f14;
+      --surface-hover: #171b23;
+      --border: #1e232d;
+      --border-strong: #2b3240;
+      --text: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+      --green: #10b981;
+      --green-muted: rgba(16, 185, 129, 0.12);
+      --amber: #eab308;
+      --amber-muted: rgba(234, 179, 8, 0.12);
+      --orange: #f97316;
+      --orange-muted: rgba(249, 115, 22, 0.12);
+      --red: #ef4444;
+      --red-muted: rgba(239, 68, 68, 0.12);
+      --radius: 8px;
+      --radius-sm: 6px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 24px 48px;
+    }
+
+    /* Top Navigation Bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: inherit;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .brand-name {
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .brand-tag {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .topbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 16px;
+      max-width: 100%;
+    }
+
+    .model-stats {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .model-stats span {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .status-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+    .status-inline.online .status-dot { background: var(--green); }
+    .status-inline.offline .status-dot { background: var(--red); }
+
+    .api-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 3px 4px 3px 9px;
+      max-width: 100%;
+    }
+    .api-bar label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .api-bar input {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      width: 164px;
+      min-width: 0;
+      outline: none;
+    }
+    .api-bar input:focus { color: var(--text); }
+
+    .btn-ghost {
+      background: var(--surface-hover);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 4px 9px;
+      font-size: 0.74rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-ghost:hover { color: var(--text); border-color: #3f4859; }
+
+    /* Sub-nav Tabs */
+    .nav-tabs {
+      display: flex;
+      gap: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+
+    .tab-btn {
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 12px 2px;
+      margin-bottom: -1px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .tab-btn:hover { color: var(--text-secondary); }
+    .tab-btn.active {
+      color: var(--text);
+      border-bottom-color: var(--text);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Main Workspace Grid */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .workspace-grid { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      min-width: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .panel-title {
+      font-size: 0.94rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .panel-note {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    /* Presets */
+    .presets-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 18px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .presets-label {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+    .preset-btn {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      padding: 5px 10px;
+      font-size: 0.77rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .preset-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+    .preset-btn.selected {
+      background: var(--surface-hover);
+      border-color: #4b5563;
+      color: var(--text);
+    }
+
+    /* Form Controls */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px 16px;
+    }
+    @media (max-width: 600px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .field-val {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="number"], select {
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.83rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input[type="number"]:focus, select:focus {
+      border-color: #4b5563;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 20px;
+      accent-color: #d1d5db;
+      cursor: pointer;
+    }
+
+    .flags-row {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      padding-top: 4px;
+    }
+    @media (max-width: 640px) {
+      .flags-row { grid-template-columns: 1fr; }
+    }
+
+    .flag-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+    .flag-item:hover { border-color: var(--border-strong); }
+
+    .switch {
+      position: relative;
+      width: 34px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #1f242f;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      transition: 0.15s;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      left: 2px;
+      top: 2px;
+      background: #9ca3af;
+      border-radius: 50%;
+      transition: 0.15s;
+    }
+    .switch input:checked + .slider {
+      background: #e5e7eb;
+      border-color: #e5e7eb;
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(16px);
+      background: #090b0f;
+    }
+
+    .btn-primary {
+      margin-top: 18px;
+      width: 100%;
+      height: 40px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: #f3f4f6;
+      color: #090b0f;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-primary:hover { background: #ffffff; }
+    .btn-primary:disabled { opacity: 0.55; cursor: wait; }
+
+    /* Assessment Output */
+    .score-summary {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    @media (max-width: 520px) {
+      .score-summary { flex-direction: column; align-items: flex-start; }
+    }
+
+    .gauge-box {
+      position: relative;
+      width: 152px;
+      height: 94px;
+      flex-shrink: 0;
+    }
+    .gauge-readout {
+      position: absolute;
+      bottom: 4px;
+      left: 0;
+      right: 0;
+      text-align: center;
+    }
+    .gauge-number {
+      font-family: var(--font-mono);
+      font-size: 1.75rem;
+      font-weight: 700;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .gauge-caption {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .decision-col {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .decision-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .action-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .action-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .action-badge.APPROVE { background: var(--green-muted); color: var(--green); }
+    .action-badge.STEP_UP_2FA { background: var(--amber-muted); color: var(--amber); }
+    .action-badge.BLOCK { background: var(--red-muted); color: var(--red); }
+    .action-badge.IDLE { background: var(--surface-hover); color: var(--text-secondary); }
+
+    .tier-pill {
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .tier-LOW { background: var(--green-muted); color: var(--green); }
+    .tier-MEDIUM { background: var(--amber-muted); color: var(--amber); }
+    .tier-HIGH { background: var(--orange-muted); color: var(--orange); }
+    .tier-CRITICAL { background: var(--red-muted); color: var(--red); }
+
+    .meta-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .meta-item .m-key {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+    .meta-item .m-val {
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* SHAP Drivers */
+    .shap-block { margin-top: 18px; }
+    .shap-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .shap-legend {
+      display: flex;
+      gap: 12px;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      margin-right: 5px;
+    }
+
+    .shap-rows {
+      border-top: 1px solid var(--border);
+    }
+    .shap-row {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .shap-row:last-child { border-bottom: none; }
+
+    .shap-row-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 0.81rem;
+      margin-bottom: 5px;
+    }
+    .shap-feature { font-weight: 500; color: var(--text); }
+    .shap-feature span { color: var(--text-muted); font-weight: 400; font-family: var(--font-mono); font-size: 0.76rem; }
+    .shap-impact { font-family: var(--font-mono); font-size: 0.76rem; font-variant-numeric: tabular-nums; }
+
+    .shap-track {
+      position: relative;
+      height: 6px;
+      background: var(--surface-subtle);
+      border-radius: 3px;
+      margin-bottom: 5px;
+    }
+    .shap-axis {
+      position: absolute;
+      left: 50%;
+      top: -2px;
+      bottom: -2px;
+      width: 1px;
+      background: var(--border-strong);
+    }
+    .shap-bar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-radius: 2px;
+      transition: width 0.3s ease, left 0.3s ease;
+    }
+    .shap-bar.pos { background: var(--red); }
+    .shap-bar.neg { background: var(--green); }
+
+    .shap-reason {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    /* Tables */
+    .section-gap { margin-top: 20px; }
+
+    .table-scroll {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.81rem;
+    }
+    th, td {
+      padding: 9px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    th {
+      color: var(--text-muted);
+      font-size: 0.71rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      user-select: none;
+    }
+    th.sortable { cursor: pointer; }
+    th.sortable:hover { color: var(--text); }
+    tbody tr:hover td { background: var(--surface-hover); }
+    .mono { font-family: var(--font-mono); }
+
+    /* Batch Controls */
+    .batch-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .file-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+    .file-label input[type="file"] {
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      max-width: 240px;
+    }
+    .file-label input[type="file"]::file-selector-button {
+      background: var(--surface-hover);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 4px 10px;
+      margin-right: 8px;
+      font-size: 0.76rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .file-label input[type="file"]::file-selector-button:hover {
+      border-color: #4b5563;
+    }
+    .btn-secondary {
+      height: 34px;
+      padding: 0 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background: var(--surface-hover); }
+
+    .batch-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+    @media (max-width: 720px) {
+      .batch-kpis { grid-template-columns: repeat(2, 1fr); }
+    }
+    .bk-label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; }
+    .bk-val { font-family: var(--font-mono); font-size: 1.1rem; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .error-msg {
+      margin-top: 12px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--red-muted);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #fca5a5;
+      font-size: 0.8rem;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-label="FinSentry logo">
+          <rect x="1" y="1" width="30" height="30" rx="7" fill="#0d1117" stroke="#2a313c" stroke-width="1.5"/>
+          <path d="M16 5.2L24.5 9V17.2C24.5 22 20.8 25.4 16 26.9C11.2 25.4 7.5 22 7.5 17.2V9L16 5.2Z" stroke="#e5e7eb" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M12.5 20.8V11.6H20" stroke="#f9fafb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M12.5 16.2H17.4" stroke="#9ca3af" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="20" cy="16.2" r="1.65" fill="#10b981"/>
+        </svg>
+        <div>
+          <div class="brand-name">FinSentry</div>
+          <div class="brand-tag">Transaction Fraud &amp; Risk Scorer</div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="model-stats">
+          ROC <span id="hdrRoc">--</span> &middot; PR <span id="hdrPr">--</span> &middot; F1 <span id="hdrF1">--</span>
+        </div>
+        <div id="healthPill" class="status-inline">
+          <span class="status-dot"></span>
+          <span id="healthText">Connecting...</span>
+        </div>
+        <div class="api-bar">
+          <label for="apiBaseInput">API</label>
+          <input id="apiBaseInput" type="text" value="http://localhost:7860" aria-label="API Base URL" />
+          <button id="apiConnectBtn" class="btn-ghost" type="button">Connect</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs" aria-label="Workspace views">
+      <button class="tab-btn active" data-tab="simulatorTab" type="button">Live Scorer</button>
+      <button class="tab-btn" data-tab="batchTab" type="button">Batch CSV</button>
+    </nav>
+
+    <!-- Tab 1: Live Scorer -->
+    <section id="simulatorTab" class="tab-panel active">
+      <div class="workspace-grid">
+        <!-- Input Telemetry -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Transaction Inputs</h2>
+            <span class="panel-note">13 telemetry features</span>
+          </div>
+
+          <div class="presets-bar">
+            <span class="presets-label">Presets:</span>
+            <button class="preset-btn" type="button" data-preset="grocery">Local Grocery</button>
+            <button class="preset-btn" type="button" data-preset="crypto_burst">Crypto Burst</button>
+            <button class="preset-btn" type="button" data-preset="travel_new_device">Travel / New Device</button>
+            <button class="preset-btn" type="button" data-preset="trusted_high_value">Trusted Luxury</button>
+          </div>
+
+          <form id="txForm">
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="amount">Amount (USD) <span class="field-val" id="amountDisp">$48.50</span></label>
+                <input id="amount" type="number" step="0.01" min="0.01" max="500000" value="48.50" required />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="merchant_category">Merchant Category</label>
+                <select id="merchant_category">
+                  <option value="grocery">Grocery</option>
+                  <option value="electronics">Electronics</option>
+                  <option value="travel">Travel</option>
+                  <option value="crypto_exchange">Crypto Exchange</option>
+                  <option value="gaming">Gaming</option>
+                  <option value="luxury_retail">Luxury Retail</option>
+                  <option value="utilities">Utilities</option>
+                  <option value="food_delivery">Food Delivery</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="tx_velocity_1h">1h Velocity <span class="field-val" id="vel1hDisp">1 tx</span></label>
+                <input id="tx_velocity_1h" type="range" min="0" max="25" step="1" value="1" />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="tx_velocity_24h">24h Velocity <span class="field-val" id="vel24hDisp">2 tx</span></label>
+                <input id="tx_velocity_24h" type="range" min="0" max="60" step="1" value="2" />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="distance_from_home_km">Distance From Home (km)</label>
+                <input id="distance_from_home_km" type="number" step="0.1" min="0" max="25000" value="2.4" required />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="time_since_last_tx_min">Time Since Last Tx (min)</label>
+                <input id="time_since_last_tx_min" type="number" step="0.1" min="0" max="525600" value="320" required />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="account_age_days">Account Age (days)</label>
+                <input id="account_age_days" type="number" step="1" min="0" max="36500" value="840" required />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="device_trust_score">Device Trust <span class="field-val" id="trustDisp">0.94</span></label>
+                <input id="device_trust_score" type="range" min="0" max="1" step="0.01" value="0.94" />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="hour_of_day">Hour of Day <span class="field-val" id="hourDisp">14:00</span></label>
+                <input id="hour_of_day" type="range" min="0" max="23" step="1" value="14" />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="failed_pin_attempts_24h">Failed PINs (24h) <span class="field-val" id="pinDisp">0</span></label>
+                <input id="failed_pin_attempts_24h" type="range" min="0" max="10" step="1" value="0" />
+              </div>
+
+              <div class="flags-row">
+                <label class="flag-item">
+                  <span>Card Present</span>
+                  <div class="switch">
+                    <input id="card_present" type="checkbox" checked />
+                    <span class="slider"></span>
+                  </div>
+                </label>
+                <label class="flag-item">
+                  <span>IP Mismatch</span>
+                  <div class="switch">
+                    <input id="ip_country_mismatch" type="checkbox" />
+                    <span class="slider"></span>
+                  </div>
+                </label>
+                <label class="flag-item">
+                  <span>New Device</span>
+                  <div class="switch">
+                    <input id="is_new_device" type="checkbox" />
+                    <span class="slider"></span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <button id="analyzeBtn" class="btn-primary" type="submit">Score Transaction</button>
+            <div id="simError" class="error-msg"></div>
+          </form>
+        </div>
+
+        <!-- Assessment & SHAP -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Risk Assessment</h2>
+            <span id="latencyBadge" class="panel-note">-- ms</span>
+          </div>
+
+          <div class="score-summary">
+            <div class="gauge-box">
+              <svg viewBox="0 0 160 96" width="152" height="94" aria-label="Risk score gauge">
+                <path d="M 16 84 A 64 64 0 0 1 144 84" fill="none" stroke="#1c212b" stroke-width="10" stroke-linecap="round" />
+                <path id="gaugeArc" d="M 16 84 A 64 64 0 0 1 144 84" fill="none" stroke="#10b981" stroke-width="10" stroke-linecap="round"
+                  stroke-dasharray="201.06" stroke-dashoffset="201.06" style="transition: stroke-dashoffset 0.45s ease, stroke 0.25s ease;" />
+              </svg>
+              <div class="gauge-readout">
+                <div id="gaugeScore" class="gauge-number">--</div>
+                <div class="gauge-caption">Risk / 100</div>
+              </div>
+            </div>
+
+            <div class="decision-col">
+              <div class="decision-row">
+                <div>
+                  <div class="action-label">Recommended Action</div>
+                  <div id="actionValue" class="action-badge IDLE">READY</div>
+                </div>
+                <span id="tierBadge" class="tier-pill tier-LOW">--</span>
+              </div>
+
+              <div class="meta-strip">
+                <div class="meta-item">
+                  <div class="m-key">Probability</div>
+                  <div id="probVal" class="m-val">--</div>
+                </div>
+                <div class="meta-item">
+                  <div class="m-key">Threshold</div>
+                  <div id="threshVal" class="m-val">--</div>
+                </div>
+                <div class="meta-item">
+                  <div class="m-key">Flagged</div>
+                  <div id="flaggedVal" class="m-val">--</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="shap-block">
+            <div class="shap-head">
+              <span class="panel-title" style="font-size:0.86rem;">Top Attribution Drivers (SHAP)</span>
+              <div class="shap-legend">
+                <span><span class="dot" style="background:var(--green)"></span>Lowers risk</span>
+                <span><span class="dot" style="background:var(--red)"></span>Raises risk</span>
+              </div>
+            </div>
+            <div id="shapList" class="shap-rows">
+              <div style="padding:14px 0;color:var(--text-muted);font-size:0.81rem;">Score a transaction or pick a preset to inspect top drivers.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Evaluations -->
+      <div class="panel section-gap">
+        <div class="panel-head">
+          <h2 class="panel-title">Recent Evaluations</h2>
+          <button id="clearLogBtn" class="btn-ghost" type="button">Clear</button>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Merchant</th>
+                <th>Amount</th>
+                <th>Score</th>
+                <th>Tier</th>
+                <th>Action</th>
+                <th>Primary Driver</th>
+                <th>Latency</th>
+              </tr>
+            </thead>
+            <tbody id="recentLogBody">
+              <tr><td colspan="8" style="color:var(--text-muted);text-align:center;">No transactions scored yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Batch CSV -->
+    <section id="batchTab" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Batch CSV Risk Scoring</h2>
+          <span class="panel-note">Max 500 rows</span>
+        </div>
+
+        <div class="batch-toolbar">
+          <label class="file-label">
+            <span>CSV File:</span>
+            <input id="csvFileInput" type="file" accept=".csv,text/csv" />
+          </label>
+          <button id="runCsvBtn" class="btn-secondary" type="button">Score CSV</button>
+          <button id="runSampleBatchBtn" class="btn-secondary" type="button">Run 10-Row Sample</button>
+          <button id="downloadSampleCsvBtn" class="btn-secondary" type="button">Download Sample CSV</button>
+        </div>
+        <div id="batchError" class="error-msg"></div>
+
+        <div class="batch-kpis">
+          <div>
+            <div class="bk-label">Total</div>
+            <div id="batchTotal" class="bk-val">--</div>
+          </div>
+          <div>
+            <div class="bk-label">Flagged</div>
+            <div id="batchFlagged" class="bk-val" style="color:var(--red);">--</div>
+          </div>
+          <div>
+            <div class="bk-label">Avg Score</div>
+            <div id="batchAvgScore" class="bk-val">--</div>
+          </div>
+          <div>
+            <div class="bk-label">Processing</div>
+            <div id="batchLatency" class="bk-val">--</div>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th class="sortable" data-sort="index">#</th>
+                <th class="sortable" data-sort="merchant_category">Merchant</th>
+                <th class="sortable" data-sort="amount">Amount</th>
+                <th class="sortable" data-sort="risk_score">Score</th>
+                <th class="sortable" data-sort="fraud_probability">Prob</th>
+                <th class="sortable" data-sort="risk_tier">Tier</th>
+                <th class="sortable" data-sort="recommended_action">Action</th>
+                <th>Primary Driver</th>
+              </tr>
+            </thead>
+            <tbody id="batchTableBody">
+              <tr><td colspan="8" style="color:var(--text-muted);text-align:center;">Upload a CSV file or run the 10-row sample batch.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const PRESETS = {
+      grocery: {
+        amount: 48.50,
+        tx_velocity_1h: 1,
+        tx_velocity_24h: 2,
+        distance_from_home_km: 2.4,
+        time_since_last_tx_min: 320,
+        account_age_days: 840,
+        device_trust_score: 0.94,
+        hour_of_day: 14,
+        merchant_category: "grocery",
+        card_present: true,
+        ip_country_mismatch: false,
+        is_new_device: false,
+        failed_pin_attempts_24h: 0
+      },
+      crypto_burst: {
+        amount: 4650.00,
+        tx_velocity_1h: 7,
+        tx_velocity_24h: 10,
+        distance_from_home_km: 5400.0,
+        time_since_last_tx_min: 1.2,
+        account_age_days: 12,
+        device_trust_score: 0.19,
+        hour_of_day: 2,
+        merchant_category: "crypto_exchange",
+        card_present: false,
+        ip_country_mismatch: true,
+        is_new_device: true,
+        failed_pin_attempts_24h: 3
+      },
+      travel_new_device: {
+        amount: 1250.00,
+        tx_velocity_1h: 2,
+        tx_velocity_24h: 5,
+        distance_from_home_km: 1850.0,
+        time_since_last_tx_min: 12.0,
+        account_age_days: 95,
+        device_trust_score: 0.38,
+        hour_of_day: 23,
+        merchant_category: "travel",
+        card_present: false,
+        ip_country_mismatch: false,
+        is_new_device: true,
+        failed_pin_attempts_24h: 1
+      },
+      trusted_high_value: {
+        amount: 3450.00,
+        tx_velocity_1h: 1,
+        tx_velocity_24h: 2,
+        distance_from_home_km: 8.5,
+        time_since_last_tx_min: 720.0,
+        account_age_days: 1850,
+        device_trust_score: 0.96,
+        hour_of_day: 16,
+        merchant_category: "luxury_retail",
+        card_present: true,
+        ip_country_mismatch: false,
+        is_new_device: false,
+        failed_pin_attempts_24h: 0
+      }
+    };
+
+    const SAMPLE_BATCH = [
+      PRESETS.grocery,
+      PRESETS.crypto_burst,
+      PRESETS.travel_new_device,
+      PRESETS.trusted_high_value,
+      { amount: 19.99, tx_velocity_1h: 1, tx_velocity_24h: 1, distance_from_home_km: 1.2, time_since_last_tx_min: 900, account_age_days: 610, device_trust_score: 0.91, hour_of_day: 19, merchant_category: "food_delivery", card_present: false, ip_country_mismatch: false, is_new_device: false, failed_pin_attempts_24h: 0 },
+      { amount: 2499.00, tx_velocity_1h: 5, tx_velocity_24h: 6, distance_from_home_km: 3100, time_since_last_tx_min: 1.8, account_age_days: 18, device_trust_score: 0.25, hour_of_day: 3, merchant_category: "electronics", card_present: false, ip_country_mismatch: true, is_new_device: true, failed_pin_attempts_24h: 2 },
+      { amount: 112.40, tx_velocity_1h: 1, tx_velocity_24h: 3, distance_from_home_km: 4.0, time_since_last_tx_min: 1440, account_age_days: 1120, device_trust_score: 0.95, hour_of_day: 10, merchant_category: "utilities", card_present: false, ip_country_mismatch: false, is_new_device: false, failed_pin_attempts_24h: 0 },
+      { amount: 890.00, tx_velocity_1h: 3, tx_velocity_24h: 7, distance_from_home_km: 1450, time_since_last_tx_min: 4.5, account_age_days: 65, device_trust_score: 0.41, hour_of_day: 1, merchant_category: "gaming", card_present: false, ip_country_mismatch: true, is_new_device: false, failed_pin_attempts_24h: 1 },
+      { amount: 145.00, tx_velocity_1h: 1, tx_velocity_24h: 2, distance_from_home_km: 12.0, time_since_last_tx_min: 410, account_age_days: 430, device_trust_score: 0.88, hour_of_day: 13, merchant_category: "electronics", card_present: true, ip_country_mismatch: false, is_new_device: false, failed_pin_attempts_24h: 0 },
+      { amount: 6200.00, tx_velocity_1h: 6, tx_velocity_24h: 8, distance_from_home_km: 7200, time_since_last_tx_min: 0.9, account_age_days: 7, device_trust_score: 0.14, hour_of_day: 4, merchant_category: "crypto_exchange", card_present: false, ip_country_mismatch: true, is_new_device: true, failed_pin_attempts_24h: 4 }
+    ];
+
+    const state = {
+      apiBase: localStorage.getItem("finsentry_api_base") || "http://localhost:7860",
+      recentLogs: [],
+      batchRows: [],
+      sortKey: "index",
+      sortAsc: true
+    };
+
+    const el = (id) => document.getElementById(id);
+    el("apiBaseInput").value = state.apiBase;
+
+    function getApiBase() {
+      return el("apiBaseInput").value.trim().replace(/\/+$/, "");
+    }
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        el(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    function syncFieldDisplays() {
+      const amt = parseFloat(el("amount").value || 0);
+      el("amountDisp").textContent = `$${amt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      el("vel1hDisp").textContent = `${el("tx_velocity_1h").value} tx`;
+      el("vel24hDisp").textContent = `${el("tx_velocity_24h").value} tx`;
+      el("trustDisp").textContent = parseFloat(el("device_trust_score").value).toFixed(2);
+      const hr = String(el("hour_of_day").value).padStart(2, "0");
+      el("hourDisp").textContent = `${hr}:00`;
+      el("pinDisp").textContent = el("failed_pin_attempts_24h").value;
+    }
+
+    ["amount", "tx_velocity_1h", "tx_velocity_24h", "device_trust_score", "hour_of_day", "failed_pin_attempts_24h"].forEach((id) => {
+      el(id).addEventListener("input", syncFieldDisplays);
+    });
+
+    function readFormPayload() {
+      return {
+        amount: parseFloat(el("amount").value),
+        tx_velocity_1h: parseInt(el("tx_velocity_1h").value, 10),
+        tx_velocity_24h: parseInt(el("tx_velocity_24h").value, 10),
+        distance_from_home_km: parseFloat(el("distance_from_home_km").value),
+        time_since_last_tx_min: parseFloat(el("time_since_last_tx_min").value),
+        account_age_days: parseInt(el("account_age_days").value, 10),
+        device_trust_score: parseFloat(el("device_trust_score").value),
+        hour_of_day: parseInt(el("hour_of_day").value, 10),
+        merchant_category: el("merchant_category").value,
+        card_present: el("card_present").checked,
+        ip_country_mismatch: el("ip_country_mismatch").checked,
+        is_new_device: el("is_new_device").checked,
+        failed_pin_attempts_24h: parseInt(el("failed_pin_attempts_24h").value, 10)
+      };
+    }
+
+    function applyFormPayload(data) {
+      el("amount").value = data.amount;
+      el("tx_velocity_1h").value = data.tx_velocity_1h;
+      el("tx_velocity_24h").value = data.tx_velocity_24h;
+      el("distance_from_home_km").value = data.distance_from_home_km;
+      el("time_since_last_tx_min").value = data.time_since_last_tx_min;
+      el("account_age_days").value = data.account_age_days;
+      el("device_trust_score").value = data.device_trust_score;
+      el("hour_of_day").value = data.hour_of_day;
+      el("merchant_category").value = data.merchant_category;
+      el("card_present").checked = Boolean(data.card_present);
+      el("ip_country_mismatch").checked = Boolean(data.ip_country_mismatch);
+      el("is_new_device").checked = Boolean(data.is_new_device);
+      el("failed_pin_attempts_24h").value = data.failed_pin_attempts_24h;
+      syncFieldDisplays();
+    }
+
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        const preset = PRESETS[btn.dataset.preset];
+        if (preset) {
+          applyFormPayload(preset);
+          scoreCurrentTransaction();
+        }
+      });
+    });
+
+    async function checkApiAndMetrics() {
+      const base = getApiBase();
+      localStorage.setItem("finsentry_api_base", base);
+      const pill = el("healthPill");
+      const text = el("healthText");
+      pill.className = "status-inline";
+      text.textContent = "Connecting...";
+      try {
+        const healthRes = await fetch(`${base}/health`, { cache: "no-store" });
+        if (!healthRes.ok) throw new Error("Health check failed");
+        const health = await healthRes.json();
+        if (health.model_loaded) {
+          pill.className = "status-inline online";
+          text.textContent = `Connected · v${health.model_version || "1.0"}`;
+        } else {
+          pill.className = "status-inline offline";
+          text.textContent = "Model Missing";
+        }
+        const metricsRes = await fetch(`${base}/metrics`, { cache: "no-store" });
+        if (metricsRes.ok) {
+          const m = await metricsRes.json();
+          const tm = m.test_metrics || {};
+          el("hdrRoc").textContent = tm.roc_auc != null ? Number(tm.roc_auc).toFixed(3) : "--";
+          el("hdrPr").textContent = tm.pr_auc != null ? Number(tm.pr_auc).toFixed(3) : "--";
+          el("hdrF1").textContent = tm.f1 != null ? Number(tm.f1).toFixed(3) : "--";
+        }
+      } catch (_err) {
+        pill.className = "status-inline offline";
+        text.textContent = "Offline";
+        el("hdrRoc").textContent = "--";
+        el("hdrPr").textContent = "--";
+        el("hdrF1").textContent = "--";
+      }
+    }
+
+    el("apiConnectBtn").addEventListener("click", checkApiAndMetrics);
+
+    function tierColor(tier) {
+      if (tier === "LOW") return "#10b981";
+      if (tier === "MEDIUM") return "#eab308";
+      if (tier === "HIGH") return "#f97316";
+      return "#ef4444";
+    }
+
+    function renderPrediction(res) {
+      const arcLen = 201.06;
+      const pct = Math.max(0, Math.min(100, res.risk_score));
+      const offset = arcLen * (1 - pct / 100);
+      const color = tierColor(res.risk_tier);
+
+      el("gaugeArc").style.strokeDashoffset = offset.toFixed(2);
+      el("gaugeArc").style.stroke = color;
+      el("gaugeScore").textContent = Math.round(pct);
+      el("gaugeScore").style.color = color;
+
+      const actionEl = el("actionValue");
+      actionEl.className = `action-badge ${res.recommended_action}`;
+      actionEl.textContent = res.recommended_action.replace(/_/g, " ");
+
+      const tier = el("tierBadge");
+      tier.className = `tier-pill tier-${res.risk_tier}`;
+      tier.textContent = res.risk_tier;
+
+      el("probVal").textContent = `${(res.fraud_probability * 100).toFixed(2)}%`;
+      el("threshVal").textContent = `${(res.threshold_used * 100).toFixed(1)}%`;
+      el("flaggedVal").textContent = res.is_fraud ? "Yes" : "No";
+      el("flaggedVal").style.color = res.is_fraud ? "var(--red)" : "var(--green)";
+      el("latencyBadge").textContent = `${res.inference_time_ms.toFixed(1)} ms`;
+
+      const factors = res.top_risk_factors || [];
+      const maxAbs = Math.max(0.25, ...factors.map((f) => Math.abs(f.shap_impact)));
+      const container = el("shapList");
+      container.innerHTML = "";
+
+      factors.forEach((f) => {
+        const isPos = f.shap_impact >= 0;
+        const widthPct = Math.min(50, (Math.abs(f.shap_impact) / maxAbs) * 48);
+        const leftPct = isPos ? 50 : 50 - widthPct;
+        const sign = isPos ? "+" : "";
+
+        const row = document.createElement("div");
+        row.className = "shap-row";
+        row.title = f.explanation;
+        row.innerHTML = `
+          <div class="shap-row-top">
+            <span class="shap-feature">${f.label} <span>(${String(f.value)})</span></span>
+            <span class="shap-impact" style="color:${isPos ? "var(--red)" : "var(--green)"};">${sign}${f.shap_impact.toFixed(3)}</span>
+          </div>
+          <div class="shap-track">
+            <div class="shap-axis"></div>
+            <div class="shap-bar ${isPos ? "pos" : "neg"}" style="left:${leftPct.toFixed(2)}%; width:${widthPct.toFixed(2)}%;"></div>
+          </div>
+          <div class="shap-reason">${f.explanation}</div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function appendRecentLog(payload, res) {
+      const topDriver = res.top_risk_factors?.[0];
+      state.recentLogs.unshift({
+        time: new Date().toLocaleTimeString(),
+        payload,
+        res,
+        topDriver: topDriver ? `${topDriver.label} (${topDriver.shap_impact >= 0 ? "+" : ""}${topDriver.shap_impact.toFixed(2)})` : "--"
+      });
+      if (state.recentLogs.length > 20) state.recentLogs.pop();
+      renderRecentLog();
+    }
+
+    function renderRecentLog() {
+      const tbody = el("recentLogBody");
+      if (!state.recentLogs.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:var(--text-muted);text-align:center;">No transactions scored yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = "";
+      state.recentLogs.forEach((entry, idx) => {
+        const tr = document.createElement("tr");
+        tr.style.cursor = "pointer";
+        tr.innerHTML = `
+          <td class="mono">${entry.time}</td>
+          <td>${entry.payload.merchant_category}</td>
+          <td class="mono">$${Number(entry.payload.amount).toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+          <td class="mono" style="color:${tierColor(entry.res.risk_tier)};font-weight:600;">${entry.res.risk_score.toFixed(1)}</td>
+          <td><span class="tier-pill tier-${entry.res.risk_tier}">${entry.res.risk_tier}</span></td>
+          <td class="mono">${entry.res.recommended_action}</td>
+          <td>${entry.topDriver}</td>
+          <td class="mono">${entry.res.inference_time_ms.toFixed(1)} ms</td>
+        `;
+        tr.addEventListener("click", () => {
+          applyFormPayload(state.recentLogs[idx].payload);
+          renderPrediction(state.recentLogs[idx].res);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    el("clearLogBtn").addEventListener("click", () => {
+      state.recentLogs = [];
+      renderRecentLog();
+    });
+
+    async function scoreCurrentTransaction() {
+      const errBox = el("simError");
+      errBox.style.display = "none";
+      const btn = el("analyzeBtn");
+      btn.disabled = true;
+      btn.textContent = "Scoring...";
+
+      const payload = readFormPayload();
+      try {
+        const res = await fetch(`${getApiBase()}/predict`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+        }
+        renderPrediction(data);
+        appendRecentLog(payload, data);
+      } catch (err) {
+        errBox.textContent = `Request failed: ${err.message}. Check that the API server is running.`;
+        errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Score Transaction";
+      }
+    }
+
+    el("txForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      scoreCurrentTransaction();
+    });
+
+    function buildSampleCsvText() {
+      const headers = Object.keys(SAMPLE_BATCH[0]);
+      const rows = SAMPLE_BATCH.map((row) => headers.map((h) => row[h]).join(","));
+      return [headers.join(","), ...rows].join("\n");
+    }
+
+    el("downloadSampleCsvBtn").addEventListener("click", () => {
+      const blob = new Blob([buildSampleCsvText()], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "finsentry_sample_10_transactions.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    function renderBatchResults(inputs, batchRes) {
+      el("batchTotal").textContent = batchRes.total;
+      el("batchFlagged").textContent = `${batchRes.flagged_count} (${((batchRes.flagged_count / batchRes.total) * 100).toFixed(0)}%)`;
+      el("batchAvgScore").textContent = batchRes.avg_risk_score.toFixed(1);
+      el("batchLatency").textContent = `${batchRes.processing_time_ms.toFixed(1)} ms`;
+
+      state.batchRows = batchRes.predictions.map((pred, i) => ({
+        index: i + 1,
+        merchant_category: inputs[i]?.merchant_category || "--",
+        amount: inputs[i]?.amount ?? 0,
+        risk_score: pred.risk_score,
+        fraud_probability: pred.fraud_probability,
+        risk_tier: pred.risk_tier,
+        recommended_action: pred.recommended_action,
+        top_driver: pred.top_risk_factors?.[0]?.label || "--"
+      }));
+      renderBatchTable();
+    }
+
+    function renderBatchTable() {
+      const tbody = el("batchTableBody");
+      if (!state.batchRows.length) return;
+      const sorted = [...state.batchRows].sort((a, b) => {
+        const va = a[state.sortKey];
+        const vb = b[state.sortKey];
+        if (typeof va === "number" && typeof vb === "number") {
+          return state.sortAsc ? va - vb : vb - va;
+        }
+        return state.sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+      });
+
+      tbody.innerHTML = "";
+      sorted.forEach((r) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="mono">${r.index}</td>
+          <td>${r.merchant_category}</td>
+          <td class="mono">$${Number(r.amount).toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+          <td class="mono" style="color:${tierColor(r.risk_tier)};font-weight:600;">${r.risk_score.toFixed(1)}</td>
+          <td class="mono">${(r.fraud_probability * 100).toFixed(2)}%</td>
+          <td><span class="tier-pill tier-${r.risk_tier}">${r.risk_tier}</span></td>
+          <td class="mono">${r.recommended_action}</td>
+          <td>${r.top_driver}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.querySelectorAll("th.sortable").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (state.sortKey === key) {
+          state.sortAsc = !state.sortAsc;
+        } else {
+          state.sortKey = key;
+          state.sortAsc = false;
+        }
+        renderBatchTable();
+      });
+    });
+
+    el("runSampleBatchBtn").addEventListener("click", async () => {
+      const errBox = el("batchError");
+      errBox.style.display = "none";
+      try {
+        const res = await fetch(`${getApiBase()}/predict/batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(SAMPLE_BATCH)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data.detail));
+        renderBatchResults(SAMPLE_BATCH, data);
+      } catch (err) {
+        errBox.textContent = `Batch error: ${err.message}`;
+        errBox.style.display = "block";
+      }
+    });
+
+    function parseSimpleCsvPreview(text) {
+      const lines = text.trim().split(/\r?\n/);
+      if (lines.length < 2) return [];
+      const headers = lines[0].split(",").map((h) => h.trim());
+      return lines.slice(1).map((line) => {
+        const cols = line.split(",");
+        const obj = {};
+        headers.forEach((h, idx) => { obj[h] = cols[idx]?.trim(); });
+        return obj;
+      });
+    }
+
+    el("runCsvBtn").addEventListener("click", async () => {
+      const errBox = el("batchError");
+      errBox.style.display = "none";
+      const file = el("csvFileInput").files?.[0];
+      if (!file) {
+        errBox.textContent = "Choose a CSV file first, or download the 10-row sample.";
+        errBox.style.display = "block";
+        return;
+      }
+      try {
+        const csvText = await file.text();
+        const previewRows = parseSimpleCsvPreview(csvText);
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch(`${getApiBase()}/predict/batch-csv`, {
+          method: "POST",
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+        renderBatchResults(previewRows, data);
+      } catch (err) {
+        errBox.textContent = `CSV scoring failed: ${err.message}`;
+        errBox.style.display = "block";
+      }
+    });
+
+    syncFieldDisplays();
+    checkApiAndMetrics();
+  </script>
+</body>
+</html>

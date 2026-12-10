@@ -1,0 +1,87 @@
+{
+  "model_name": "FinSentry XGBoost Fraud Scorer",
+  "model_version": "1.0.0",
+  "trained_at_utc": "2026-12-07T20:31:29.310626+00:00",
+  "raw_features": [
+    "amount",
+    "tx_velocity_1h",
+    "tx_velocity_24h",
+    "distance_from_home_km",
+    "time_since_last_tx_min",
+    "account_age_days",
+    "device_trust_score",
+    "hour_of_day",
+    "merchant_category",
+    "card_present",
+    "ip_country_mismatch",
+    "is_new_device",
+    "failed_pin_attempts_24h"
+  ],
+  "transformed_features": [
+    "amount",
+    "amount_log",
+    "tx_velocity_1h",
+    "tx_velocity_24h",
+    "velocity_ratio",
+    "distance_from_home_km",
+    "distance_log",
+    "time_since_last_tx_min",
+    "rapid_repeat_tx",
+    "account_age_days",
+    "device_trust_score",
+    "hour_of_day",
+    "is_night_tx",
+    "high_risk_merchant",
+    "card_present",
+    "ip_country_mismatch",
+    "is_new_device",
+    "failed_pin_attempts_24h",
+    "merchant_category_grocery",
+    "merchant_category_electronics",
+    "merchant_category_travel",
+    "merchant_category_crypto_exchange",
+    "merchant_category_gaming",
+    "merchant_category_luxury_retail",
+    "merchant_category_utilities",
+    "merchant_category_food_delivery"
+  ],
+  "optimal_threshold": 0.7798,
+  "best_iteration": 402,
+  "class_balance": {
+    "total_samples": 50000,
+    "total_fraud": 1251,
+    "fraud_rate": 0.02502,
+    "train_samples": 35000,
+    "val_samples": 7500,
+    "test_samples": 7500,
+    "scale_pos_weight": 38.9543
+  },
+  "validation_metrics": {
+    "roc_auc": 0.9922,
+    "pr_auc": 0.8268,
+    "best_f1": 0.7454
+  },
+  "test_metrics": {
+    "roc_auc": 0.9906,
+    "pr_auc": 0.8981,
+    "f1": 0.8048,
+    "precision": 0.7325,
+    "recall": 0.893,
+    "confusion_matrix": {
+      "tn": 7252,
+      "fp": 61,
+      "fn": 20,
+      "tp": 167,
+      "matrix": [
+        [
+          7252,
+          61
+        ],
+        [
+          20,
+          167
+        ]
+      ]
+    }
+  }
+}
